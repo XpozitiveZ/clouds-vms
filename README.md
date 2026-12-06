@@ -56,6 +56,7 @@ docker compose up -d --build
 ```
 
 Веб-интерфейс: `http://localhost/`, документация API: `http://localhost/docs`.
+Команда `make start` в корне проекта запускает тот же Compose.
 
 ## API
 

@@ -1,11 +1,17 @@
 import sqlite3
+from contextlib import contextmanager
 from . import config
 
 
+@contextmanager
 def _conn():
     c = sqlite3.connect(config.DB_PATH)
     c.row_factory = sqlite3.Row
-    return c
+    try:
+        with c:
+            yield c
+    finally:
+        c.close()
 
 
 def _query(sql, args=()):
@@ -20,14 +26,23 @@ def _exec(sql, args=()):
 
 def init():
     with _conn() as c:
-        c.executescript("""
+        c.execute("BEGIN IMMEDIATE")
+        c.execute("""
         CREATE TABLE IF NOT EXISTS images(
-            name TEXT PRIMARY KEY, path TEXT NOT NULL, description TEXT DEFAULT '');
+            name TEXT PRIMARY KEY, path TEXT NOT NULL, description TEXT DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'ready', error TEXT NOT NULL DEFAULT '')
+        """)
+        c.execute("""
         CREATE TABLE IF NOT EXISTS vms(
             name TEXT PRIMARY KEY, image TEXT NOT NULL, cpus INTEGER NOT NULL,
             ram_mb INTEGER NOT NULL, disk_gb INTEGER NOT NULL, hostname TEXT,
-            desired TEXT NOT NULL DEFAULT 'running');
+            desired TEXT NOT NULL DEFAULT 'running')
         """)
+        columns = {column["name"] for column in c.execute("PRAGMA table_info(images)")}
+        if "status" not in columns:
+            c.execute("ALTER TABLE images ADD COLUMN status TEXT NOT NULL DEFAULT 'ready'")
+        if "error" not in columns:
+            c.execute("ALTER TABLE images ADD COLUMN error TEXT NOT NULL DEFAULT ''")
 
 
 # ---------- images ----------
