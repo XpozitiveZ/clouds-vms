@@ -2,7 +2,12 @@ FROM ubuntu:26.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+COPY --from=alpine:3.23 /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+
+RUN sed -i '/^URIs:/s|http://|https://|g' /etc/apt/sources.list.d/ubuntu.sources \
+    && printf '%s\n' 'Acquire::https::CaInfo "/etc/ssl/certs/ca-certificates.crt";' > /etc/apt/apt.conf.d/99-https-ca \
+    && apt-get -o Acquire::Retries=3 update --error-on=any \
+    && apt-get install -y --no-install-recommends \
         python3 python3-venv python3-pip python3-libvirt \
         qemu-utils cloud-image-utils ca-certificates \
     && (apt-get install -y --no-install-recommends genisoimage || true) \
