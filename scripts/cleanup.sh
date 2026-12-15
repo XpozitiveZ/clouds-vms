@@ -7,8 +7,6 @@ for d in $(virsh -c qemu:///system list --all --name | grep -E '^(vm-|base-vm$)'
   virsh -c qemu:///system destroy "$d" >/dev/null 2>&1
   virsh -c qemu:///system undefine "$d" --nvram >/dev/null 2>&1 || virsh -c qemu:///system undefine "$d" >/dev/null 2>&1
 done
-if [ "${CLASSROOM_WORKER:-}" != 1 ]; then
-  rm -rf "$BASE/vms" "$BASE/base"
-  [ "${1:-}" = "--all" ] && rm -rf "$BASE"
-fi
+rm -rf "$BASE/vms" "$BASE/base"
+[ "$1" = "--all" ] && rm -rf "$BASE"
 echo "cleanup done"

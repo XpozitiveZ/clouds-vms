@@ -9,7 +9,7 @@
 
 | Пункт | Описание | Где |
 |---|---|---|
-| База | Запуск ВМ без GUI (`virt-install`) + описание | `scripts/base-vm.sh`, раздел «Базовое задание» |
+| База | Запуск ВМ без GUI (`virsh`) + описание | `scripts/base-vm.sh`, раздел «Базовое задание» |
 | 1 | HTTP API: создание / остановка / запуск / удаление ВМ | `app/main.py` |
 | 2 | cloud-init: user_data, SSH-ключ, hostname (seed-ISO NoCloud) | `app/vm.py` |
 | 5 | Приложение в контейнере управляет ВМ через сокет хостового libvirt | `docker-compose.yml` |
@@ -25,8 +25,8 @@
 Ubuntu 26.04 с `/dev/kvm`:
 
 ```bash
-sudo apt install -y qemu-system-x86 qemu-utils libvirt-daemon-system libvirt-clients virtinst \
-    cloud-image-utils cpu-checker curl jq docker.io docker-compose-v2
+sudo apt install -y qemu-system-x86 qemu-utils libvirt-daemon-system libvirt-clients dnsmasq-base \
+    cloud-image-utils genisoimage python3 cpu-checker curl jq docker.io docker-compose-v2
 sudo adduser $USER libvirt && sudo adduser $USER kvm   # затем перелогиниться
 kvm-ok
 sudo virsh -c qemu:///system net-list --all            # сеть default должна быть active
@@ -38,12 +38,13 @@ sudo virsh -c qemu:///system net-list --all            # сеть default дол
 ssh-keygen -t ed25519            # если ключа ещё нет
 sudo ./scripts/base-vm.sh
 virsh -c qemu:///system list --all
-virsh -c qemu:///system domifaddr base-vm   # через ~1 мин появится IP
+virsh -c qemu:///system domifaddr base-vm   # IPv4 появится после загрузки и DHCP
 ssh ubuntu@<ip>
 ```
 
 Ожидаемый результат: ВМ `base-vm` в состоянии running, вход по SSH-ключу под пользователем `ubuntu`.
-Скрипт скачивает cloud-образ Ubuntu, создаёт qcow2-диск поверх него, собирает seed.iso с cloud-init и запускает `virt-install --graphics none`.
+Скрипт создаёт диск QCOW2 на основе образа Ubuntu и ISO для cloud-init.
+ВМ без графической консоли определяет и запускает `virsh`.
 
 ## Запуск приложения
 
@@ -89,11 +90,11 @@ sudo ./scripts/cleanup.sh    # удалить ВМ, диски, контейне
 
 ## Запуск в Classroom
 
-В Classroom команда `make start` выполняется от пользователя `worker`.
-Runner собирает `Dockerfile` из коммита, запускает приложение на порту 8000
-и передаёт путь к сокету управления учебными ВМ в `CLASSROOM_VM_SOCKET`.
-Учебные домены создаются внутри одноразовой ВМ попытки. Базовый образ
-предоставляет преподаватель.
+В Classroom команда `make start` выполняется внутри одноразовой ВМ `worker`.
+В ней Docker Compose запускает приложение, а локальный libvirt управляет
+учебными ВМ. Преподаватель предоставляет базовый образ и загружает `check.py`
+с заголовком `# classroom: worker-ssh`. Проверяющий подключается к `worker`
+из отдельной ВМ `checker` и сам выставляет баллы.
 
 Для проверки приложите `scripts/base-vm.sh`, `scripts/check.sh` и
 `scripts/cleanup.sh`. В [check.conf](check.conf) укажите реализованные

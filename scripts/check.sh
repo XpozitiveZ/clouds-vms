@@ -7,10 +7,10 @@ set -uo pipefail
 cd "$(dirname "$0")/.." 
 
 # проверка запуска от root
-[ "${CLASSROOM_WORKER:-}" = 1 ] || [ "$(id -u)" = 0 ] || { echo "run as root (sudo)"; exit 1; }
+[ "$(id -u)" = 0 ] || { echo "run as root (sudo)"; exit 1; }
 
 # проверка установленных программ
-for t in docker virsh curl jq ssh ssh-keygen; do command -v $t >/dev/null || { echo "Не установлено: $t"; exit 1; }; done
+for t in docker virsh curl jq ssh ssh-keygen timeout; do command -v $t >/dev/null || { echo "Не установлено: $t"; exit 1; }; done
 
 API=http://localhost:8000
 BASE=/var/lib/libvirt/images/clouds
@@ -33,10 +33,8 @@ trap cleanup EXIT
 
 # Скачивание образа и создание ключа
 
-if [ "${CLASSROOM_WORKER:-}" != 1 ]; then
-  mkdir -p "$BASE/images"
-  chmod 755 "$BASE" "$BASE/images"
-fi
+mkdir -p "$BASE/images"
+chmod 755 "$BASE" "$BASE/images"
 
 [ -f "$IMG" ] || wget -q -O "$IMG" "$IMG_URL" || { bad "скачивание образа"; exit 1; }
 
@@ -72,19 +70,25 @@ code=$(curl -s -o /dev/null -w '%{http_code}' -X POST $API/vms -H 'Content-Type:
 [ "$code" = 409 ] && ok "проверка на выход ресурсов за пределы пройдена (409)" || bad "проверка выхода ресурсов за пределы не пройдена ($code)"
 
 IP=""
-for i in $(seq 1 90); do
-  IP=$(curl -s $API/vms/check1 | jq -r '.ip // empty'); [ -n "$IP" ] && break; sleep 2
+dhcp_timeout=180
+deadline=$((SECONDS + dhcp_timeout))
+while (( SECONDS < deadline )); do
+  IP=$(curl -fs --max-time 3 "$API/vms/check1" | jq -r '.ip // empty') || IP=""
+  [ -n "$IP" ] && break
+  sleep 2
 done
-[ -n "$IP" ] && ok "VM получила IP: $IP" || bad "VM не получила IP"
-if [ -n "$IP" ]; then
-  H=""
-  for i in $(seq 1 60); do
-    H=$(ssh -i $KEY -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=3 \
-        ubuntu@$IP hostname 2>/dev/null) && break
-    sleep 3
-  done
-  [ "$H" = "check-host" ] && ok "cloud-init: ssh ключ и hostname получены" || bad "ssh/cloud-init (hostname='$H')"
-fi
+[ -n "$IP" ] || { bad "VM не получила IPv4 за $dhcp_timeout с"; exit 1; }
+ok "VM получила IP: $IP"
+
+H=""
+deadline=$((SECONDS + 60))
+while (( SECONDS < deadline )); do
+  H=$(timeout 5s ssh -i "$KEY" -o BatchMode=yes -o StrictHostKeyChecking=no \
+      -o UserKnownHostsFile=/dev/null -o ConnectTimeout=3 "ubuntu@$IP" hostname 2>/dev/null) && break
+  sleep 2
+done
+[ "$H" = "check-host" ] || { bad "ssh/cloud-init (hostname='$H')"; exit 1; }
+ok "cloud-init: ssh ключ и hostname получены"
 
 curl -s -X POST "$API/vms/check1/stop?force=true" >/dev/null; sleep 3
 [ "$(curl -s $API/vms/check1 | jq -r .state)" = stopped ] && ok "VM остановлена" || bad "VM не остановлена"
