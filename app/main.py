@@ -188,9 +188,10 @@ def delete_image(name: str):
     if img["status"] == "downloading":
         raise HTTPException(409, "image is being downloaded")
     
-    path = img["path"]
-    if os.path.realpath(path).startswith(config.IMAGES_DIR + os.sep) and os.path.isfile(path):
-        os.remove(path)
+    if not config.WORKER_SOCKET:
+        path = img["path"]
+        if os.path.realpath(path).startswith(config.IMAGES_DIR + os.sep) and os.path.isfile(path):
+            os.remove(path)
 
     db.image_delete(name)
 

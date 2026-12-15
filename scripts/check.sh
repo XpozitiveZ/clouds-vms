@@ -64,7 +64,7 @@ curl -s $API/images | jq -e '.[0].name=="ubuntu"' >/dev/null && ok "образ �
 PUB=$(cat $KEY.pub)
 code=$(curl -s -o /dev/null -w '%{http_code}' -X POST $API/vms -H 'Content-Type: application/json' \
   -d "{\"name\":\"check1\",\"image\":\"ubuntu\",\"cpus\":1,\"ram_mb\":1024,\"hostname\":\"check-host\",\"ssh_key\":\"$PUB\"}")
-[ "$code" = 201 ] && ok "VM успешно создана через API" || bad "создание VM не удалось ($code)"
+[ "$code" = 201 ] && ok "VM успешно создана через API" || { bad "создание VM не удалось ($code)"; exit 1; }
 virsh -c qemu:///system list --all | grep -q vm-check1 && ok "VM visible on host via virsh" || bad "VM not visible in virsh"
 
 code=$(curl -s -o /dev/null -w '%{http_code}' -X POST $API/vms -H 'Content-Type: application/json' \
