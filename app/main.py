@@ -45,7 +45,7 @@ def reconcile():
         for row in db.vm_list():
             n = row["name"]
             if vm.lookup(c, n) is None:
-                if os.path.exists(os.path.join(vm.vm_dir(n), "disk.qcow2")):
+                if not config.WORKER_SOCKET and os.path.exists(os.path.join(vm.vm_dir(n), "disk.qcow2")):
                     vm.define_and_start(c, n, row["cpus"], row["ram_mb"], start=False)
                 else:
                     db.vm_delete(n)
@@ -59,8 +59,9 @@ def reconcile():
 
 @app.on_event("startup")
 def startup():
-    os.makedirs(config.IMAGES_DIR, exist_ok=True)
-    os.makedirs(config.VMS_DIR, exist_ok=True)
+    if not config.WORKER_SOCKET:
+        os.makedirs(config.IMAGES_DIR, exist_ok=True)
+        os.makedirs(config.VMS_DIR, exist_ok=True)
     os.makedirs(os.path.dirname(config.DB_PATH), exist_ok=True)
     db.init()
     reconcile()
@@ -228,10 +229,9 @@ def create_vm(v: VmIn):
     c = vm.connect()
 
     try:
-        vm.make_disk(v.name, img["path"], v.disk_gb)
-        vm.make_seed(v.name, hostname, v.ssh_key, v.user_data)
+        vm.provision(c, v.name, img["path"], v.cpus, v.ram_mb, v.disk_gb,
+                     hostname, v.ssh_key, v.user_data)
         db.vm_add(v.name, v.image, v.cpus, v.ram_mb, v.disk_gb, hostname)
-        vm.define_and_start(c, v.name, v.cpus, v.ram_mb)
     except Exception as e:
         vm.delete(c, v.name)
         db.vm_delete(v.name)

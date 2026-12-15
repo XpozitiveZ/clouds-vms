@@ -7,7 +7,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.." 
 
 # проверка запуска от root
-[ "$(id -u)" = 0 ] || { echo "run as root (sudo)"; exit 1; }
+[ "${CLASSROOM_WORKER:-}" = 1 ] || [ "$(id -u)" = 0 ] || { echo "run as root (sudo)"; exit 1; }
 
 # проверка установленных программ
 for t in docker virsh curl jq ssh ssh-keygen; do command -v $t >/dev/null || { echo "Не установлено: $t"; exit 1; }; done
@@ -33,8 +33,10 @@ trap cleanup EXIT
 
 # Скачивание образа и создание ключа
 
-mkdir -p "$BASE/images"
-chmod 755 "$BASE" "$BASE/images"
+if [ "${CLASSROOM_WORKER:-}" != 1 ]; then
+  mkdir -p "$BASE/images"
+  chmod 755 "$BASE" "$BASE/images"
+fi
 
 [ -f "$IMG" ] || wget -q -O "$IMG" "$IMG_URL" || { bad "скачивание образа"; exit 1; }
 
